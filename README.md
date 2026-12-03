@@ -8,12 +8,23 @@
 - Docker Batch
 - Docker API и Docker Compose
 
+## Cтруктура репозитория
+
+- '01_training.ipynb' - обучение модели и оценка ее качества
+- '02_pipeline.ipynb' - cоздание, обучение, сохранение и загрузка Pipeline
+- 'train.py' - скрипт для автоматизированного обучения модели
+- 'app.py' - FastAPI-приложение для получения предсказаний модели
+- 'Dockerfile' - инструкция для сборки Docker-образа
+- 'Dockerfile.api' - инструкция для сборки Docker-образа API
+- 'compose.yaml' - конфигурация сервисов Docker Compose
+- 'requirements.txt' - зависимости проекта
+
 ## Настройка окружения
 
 Версия Python 3.13.3
 
 Для установки зависимостей нужно создать и активировать виртуальное окружение, затем выполнить команду:
-```
+```bash
 pip install -r requirements.txt
 ```
 
@@ -23,17 +34,18 @@ pip install -r requirements.txt
 
 Параметры подключения:
 - Регион: "ru-central1"
-- Endpoint url: "https://storage.yandexcloud.net"
+- Endpoint URL: "https://storage.yandexcloud.net"
 - Bucket: "mlops26-course-bucket"
 - Object key: "prepared/train.csv"
 
 Данные загружаются из S3 с помощью библиотеки 'boto3'.
-При возникновении ошибок предусмотрена возможность чтения локальной копии 'data/train.csv'
+При возникновении ошибок предусмотрена возможность чтения локальной копии 'data/train.csv' при наличии таковой.
 
 ## Настройка подключения к S3
 
 Для подключения к S3 нужно создать файл .env и указать cледующие переменные окружения:
-```
+
+```dotenv
 ACCESS_KEY_ID=...
 SECRET_ACCESS_KEY=...
 S3_REGION="ru-central1"
@@ -41,6 +53,8 @@ S3_ENDPOINT_URL="https://storage.yandexcloud.net"
 S3_BUCKET="mlops26-course-bucket"
 S3_KEY="prepared/train.csv"
 ```
+
+Файл `.env` добавлен в `.gitignore` и не хранится в Git-репозитории.
 
 При запуске Docker-контейнера параметры подключения к S3 передаются через 'env_file' в 'compose.yaml'
 
@@ -79,10 +93,89 @@ S3_KEY="prepared/train.csv"
 - cохранение метрик в 'metrics.json'.
 
 Для сборки Docker-образа и запуска обучения нужно выполнить команду в терминале:
-```
+```bash
 docker compose up --build
 ```
 
 Cервис train выполняет обучение модели и при успешном выполнении завершается с кодом 0.
 
-Результаты обучения сохраняются в директории ./artifacts, подключенной к именованому volume 'model-data'.
+Результаты обучения сохраняются в директории '/artifacts', подключенной к именованному volume 'model-data'.
+
+## Docker API и Docker Compose
+
+В файле 'app.py' реализовано FastAPI-приложение для получения предсказаний обученной модели.
+
+Для сборки Docker-образа используется отдельный 'Dockerfile.api'.
+
+В файле 'compose.yaml' определены два сервиса:
+- 'train' - загрузка данных из S3, обучение, сохранение Pipeline
+- 'api' - загрузка сохраненного Pipeline и получение предсказаний без повторного обучения.
+
+Оба из перечисленных сервисов используют именованный volume 'model-data'. Сервис 'api' использует volume только в режиме чтения.
+
+Сервис 'api' запускается только после успешного завершения 'train'.
+
+При запуске API сохраненный Pipeline загружается из '/artifacts/model.pkl'
+
+### Запуск
+
+Для сборки Docker-образов и запуска обоих сервисов нужно выполнить следующую команду:
+```bash
+docker compose up --build
+```
+
+После завершения обучения сервис 'train' останавливается с кодом 0, а сервис 'api' продолжает работу и принимает запросы.
+
+### Эндпоинты
+
+- 'GET /health' - проверка состояния API
+- 'POST /predict' - получение предсказания стоимости жилья
+
+Проверка состояния API
+
+```bash
+curl http://localhost:8000/health
+```
+
+В ответе
+
+```json
+{"status":"ok","model_loaded":true}
+```
+
+### Пример запроса для получения предсказания
+
+```bash
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{
+    "latitude": 51.5532342602,
+    "longitude": -0.1408877224,
+    "accommodates": 3,
+    "bathrooms": 1.0,
+    "bedrooms": 2.0,
+    "beds": 2.0,
+    "minimum_nights": 2.0,
+    "neighbourhood_cleansed": "Camden",
+    "property_type": "Entire rental unit",
+    "room_type": "Entire home/apt"
+  }'
+```
+
+В ответе
+
+```json
+{"price":232.259519814577}
+```
+
+Документация Swagger UI доступна по адресу: http://localhost:8000/docs
+
+### Остановка
+
+Для остановки сервисов нужно нажать 'Сtrl+C' и затем выполнить команду
+
+```bash
+docker compose down
+```
+
+При остановке и удалении контейнеров именованный volume 'model-data' сохраняется.
