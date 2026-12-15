@@ -228,3 +228,6 @@ data/
 # Model artifacts
 model.pkl
 artifacts/
+
+# macOS
+.DS_Store
