@@ -172,7 +172,7 @@ curl -X POST http://localhost:8000/predict \
 В ответе
 
 ```json
-{"price":232.259519814577}
+{"price":154.45015490749233}
 ```
 
 Документация Swagger UI доступна по адресу: http://localhost:8000/docs
