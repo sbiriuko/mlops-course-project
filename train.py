@@ -7,7 +7,6 @@ import pickle
 import boto3
 import pandas as pd
 from botocore.config import Config
-from sklearn.model_selection import train_test_split
 from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.ensemble import RandomForestRegressor
@@ -47,9 +46,19 @@ def main():
     # Загрузка данных
     df = read_s3_csv()
 
-    X = df.drop(columns=['listing_id', 'snapshot_date', 'price'])
-    y = df['price']
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+    # Удалим полные дубликаты
+    df = df.drop_duplicates().reset_index(drop=True)
+
+    # Разделение данных на train/test
+    train = df[df['snapshot_date'] == '2026-03-21']
+    test = df[df['snapshot_date'] == '2026-09-17']
+
+    # Выделим признаки для обучения и целевые переменные
+    X_train = train.drop(columns=['listing_id', 'snapshot_date', 'price'])
+    y_train = train['price']
+
+    X_test = test.drop(columns=['listing_id', 'snapshot_date', 'price'])
+    y_test = test['price']
 
     # Определение числовых и категориальных признаков
     num_cols = X_train.select_dtypes(include='number').columns.to_list()
@@ -63,10 +72,10 @@ def main():
 
     # Инициализация модели
     model = RandomForestRegressor(
-        n_estimators=100,
+        n_estimators=200,
         max_depth=20,
-        min_samples_leaf=4,
-        min_samples_split=10,
+        min_samples_leaf=1,
+        min_samples_split=2,
         random_state=42,
         n_jobs=-1
     )
