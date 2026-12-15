@@ -30,16 +30,16 @@ pip install -r requirements.txt
 
 ## Источник данных
 
-В данном проекте используется датасет, размещенный в Yandex Cloud.
+В данном проекте используется датасет Inside Airbnb London, размещенный в Yandex Cloud.
 
 Параметры подключения:
 - Регион: "ru-central1"
 - Endpoint URL: "https://storage.yandexcloud.net"
 - Bucket: "mlops26-course-bucket"
-- Object key: "prepared/train.csv"
+- Object key: "prepared/listings.csv"
 
 Данные загружаются из S3 с помощью библиотеки 'boto3'.
-При возникновении ошибок предусмотрена возможность чтения локальной копии 'data/train.csv' при наличии таковой.
+При возникновении ошибок предусмотрена возможность чтения локальной копии 'data/listings.csv' при наличии таковой.
 
 ## Настройка подключения к S3
 
@@ -51,7 +51,7 @@ SECRET_ACCESS_KEY=...
 S3_REGION="ru-central1"
 S3_ENDPOINT_URL="https://storage.yandexcloud.net"
 S3_BUCKET="mlops26-course-bucket"
-S3_KEY="prepared/train.csv"
+S3_KEY="prepared/listings.csv"
 ```
 
 Файл `.env` добавлен в `.gitignore` и не хранится в Git-репозитории.
@@ -71,6 +71,12 @@ S3_KEY="prepared/train.csv"
 Целевая переменная - 'price'.
 
 Для решения задачи используется модель RandomForestRegressor.
+
+Данные разделены на выборки по датам:
+
+- Обучающая (train) - 21 марта 2026 года.
+- Валидационная (validation) - 19 июня 2026 года.
+- Тестовая (test) - 17 сентября 2026 года.
 
 В ноутбуке '01_training.ipynb' реализованы загрузка данных, анализ данных, предобработка признаков, обучение модели, подбор гиперпараметров и оценка качества модели.
 
