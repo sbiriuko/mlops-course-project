@@ -14,6 +14,7 @@ from sklearn.metrics import mean_squared_error, root_mean_squared_error, r2_scor
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 
+
 def read_s3_csv():
     required = [
         "SECRET_ACCESS_KEY",
@@ -38,6 +39,52 @@ def read_s3_csv():
     with response["Body"] as body:
         return pd.read_csv(body)
 
+
+def prepare_data(df):
+    # Удаление полных дубликатов
+    df = df.drop_duplicates().reset_index(drop=True)
+
+    # Разделение данных на train/test
+    train = df[df['snapshot_date'] == '2026-03-21']
+    test = df[df['snapshot_date'] == '2026-09-17']
+
+    # Выделение признаков для обучения и целевых переменных
+    X_train = train.drop(columns=['listing_id', 'snapshot_date', 'price'])
+    y_train = train['price']
+    X_test = test.drop(columns=['listing_id', 'snapshot_date', 'price'])
+    y_test = test['price']
+
+    return X_train, X_test, y_train, y_test
+
+
+def make_pipeline(X_train, params):
+    # Определение числовых и категориальных признаков
+    num_cols = X_train.select_dtypes(include='number').columns.to_list()
+    cat_cols = X_train.select_dtypes(exclude='number').columns.to_list()
+
+    # Предобработка признаков
+    preprocessor = ColumnTransformer([
+        ('num', SimpleImputer(strategy='median'), num_cols),
+        ('cat', OneHotEncoder(handle_unknown='ignore', sparse_output=False), cat_cols)
+    ], remainder='drop')
+
+    # Инициализация модели
+    model = RandomForestRegressor(**params)
+
+    # Создание Pipeline
+    pipeline = Pipeline([
+        ('preprocessor', preprocessor),
+        ('model', model)
+    ]) 
+
+    return pipeline
+
+
+def save_model(pipeline, model_path):
+    with model_path.open('wb') as file:
+        pickle.dump(pipeline, file)    
+
+
 def main():
     parser = argparse.ArgumentParser(description="Скачать CSV из S3 и обучить простой Pipeline")
     parser.add_argument("--output-dir", default="/artifacts")
@@ -46,45 +93,22 @@ def main():
     # Загрузка данных
     df = read_s3_csv()
 
-    # Удалим полные дубликаты
-    df = df.drop_duplicates().reset_index(drop=True)
+    # Подготовка данных
+    X_train, X_test, y_train, y_test = prepare_data(df)
 
-    # Разделение данных на train/test
-    train = df[df['snapshot_date'] == '2026-03-21']
-    test = df[df['snapshot_date'] == '2026-09-17']
-
-    # Выделим признаки для обучения и целевые переменные
-    X_train = train.drop(columns=['listing_id', 'snapshot_date', 'price'])
-    y_train = train['price']
-
-    X_test = test.drop(columns=['listing_id', 'snapshot_date', 'price'])
-    y_test = test['price']
-
-    # Определение числовых и категориальных признаков
-    num_cols = X_train.select_dtypes(include='number').columns.to_list()
-    cat_cols = X_train.select_dtypes(exclude='number').columns.to_list()
-    
-    # Предобработка признаков
-    preprocessor = ColumnTransformer([
-        ('num', SimpleImputer(strategy='median'), num_cols),
-        ('cat', OneHotEncoder(handle_unknown='ignore', sparse_output=False), cat_cols)
-    ], remainder='drop')
-
-    # Инициализация модели
-    model = RandomForestRegressor(
-        n_estimators=200,
-        max_depth=20,
-        min_samples_leaf=1,
-        min_samples_split=2,
-        random_state=42,
-        n_jobs=-1
-    )
+    # Гиперпараметры модели
+    params = {
+        'n_estimators': 200,
+        'max_depth': 20,
+        'min_samples_leaf': 1,
+        'min_samples_split': 2,
+        'random_state': 42,
+        'n_jobs': -1
+    }
 
     # Создание Pipeline
-    pipeline = Pipeline([
-        ('preprocessor', preprocessor),
-        ('model', model)
-    ])
+    pipeline = make_pipeline(X_train, params)
+    
     # Обучение Pipeline
     pipeline.fit(X_train, y_train)
 
@@ -99,9 +123,9 @@ def main():
     # Cоздание директории artifacts
     output = Path(args.output_dir)
     output.mkdir(parents=True, exist_ok=True)
+
     # Cохранение обученного Pipeline
-    with (output / "model.pkl").open("wb") as file:
-        pickle.dump(pipeline, file)
+    save_model(pipeline, output / 'model.pkl')
 
     # Cохранение метрик
     report = {
