@@ -21,6 +21,7 @@
 - 'requirements.txt' - зависимости проекта
 - 'tests/' - фикстуры и тесты подготовки данных
 - 'pytest.ini' - конфигурация pytest
+- '.github/workflows/tests.yaml' - конфигурация автоматического запуска тестов в GitHub Actions
 
 ## Настройка окружения
 
@@ -225,3 +226,19 @@ docker compose down
 ```bash
 pytest
 ```
+
+## CI: GitHub Actions
+
+Для автоматического запуска тестов используется GitHub Actions.
+
+Workflow запускается при push и pull_request. Также предусмотрен ручной запуск (workflow_dispatch)
+
+В рамках данного workflow выполняются:
+- получение кода репозитория;
+- настройка Python 3.13;
+- установка зависимостей из 'requirements.txt';
+- запуск тестов командой 'python -m pytest -v'.
+
+Для выполнения тестов в CI не требуются доступ к S3, Docker, MLflow-сервер и полное обучение модели.
+
+Результаты запусков доступны для проверки во вкладке Actions на GitHub.
